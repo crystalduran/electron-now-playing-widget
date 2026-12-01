@@ -50,9 +50,15 @@ Here are some screenshots of the widget
 
      ```
 
-     spotify-desktop-controller://callback
+     http://127.0.0.1:8888/callback
 
      ```
+
+   - Under "Which API/SDKs are you planning to use?", select **Web API**.
+
+   The widget logs in with the Authorization Code flow with PKCE, so it only needs the `CLIENT_ID` (no client secret). Spotify turned off the old Implicit Grant flow and custom-scheme redirect URIs on 27 November 2025.
+
+   If port 8888 is taken on your machine, pick another one, register `http://127.0.0.1:<port>/callback` instead and add `REDIRECT_PORT=<port>` to the `.env` file.
 
 4. Set up environment variable for the `CLIENT_ID`
 
@@ -65,7 +71,6 @@ Here are some screenshots of the widget
 
      ```
 
-     Or you can just directly replace `process.env.CLIENT_ID` with your `CLIENT_ID` in the code.
 
 5. Run the app with
 
@@ -78,4 +83,5 @@ Here are some screenshots of the widget
 ### Notes
 
 - The app uses the Spotify Web API and requires authorization for accessing playback data.
+- The session is kept between launches and the access token is refreshed automatically, so you only connect once.
 - The REDIRECT_URI in the app is set to spotify-desktop-controller://callback. Make sure it's configured in your Spotify Developer Dashboard as well.
