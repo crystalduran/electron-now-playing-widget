@@ -1,16 +1,13 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+const spotifyAuth = require('./spotify_auth');
+
+// Must match the Redirect URI registered in the Spotify dashboard:
+// http://127.0.0.1:8888/callback (change it with REDIRECT_PORT in .env).
+const REDIRECT_PORT = Number(process.env.REDIRECT_PORT) || 8888;
 
 let win;
-
-// Handle deep linking on Windows
-if (process.defaultApp) {
-  if (process.argv.length >= 2) {
-    app.setAsDefaultProtocolClient('spotify-desktop-controller', process.execPath, [path.resolve(process.argv[1])]);
-  }
-} else {
-  app.setAsDefaultProtocolClient('spotify-desktop-controller');
-}
 
 const createWindow = () => {
   win = new BrowserWindow({
@@ -28,60 +25,25 @@ const createWindow = () => {
     win.webContents.insertCSS('body { overflow: hidden; margin: 0; padding: 0;}');
   });
 
-  // escuchar el evento 'close' de la ventana para eliminar el token
-  win.on('close', () => {
-    // ejecución del script para borrar el token en el almacenamiento
-    win.webContents.executeJavaScript('localStorage.removeItem("spotify_access_token");');
-  });
-
   win.setPosition(50, 500);
 
   win.loadFile('index.html');
 };
 
-// handle the URL on Windows
+// only one widget at a time: a second launch focuses the first one
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
 } else {
-  app.on('second-instance', (event, commandLine) => {
+  app.on('second-instance', () => {
     if (win) {
       if (win.isMinimized()) win.restore();
       win.focus();
-
-      // handle the URL from command line
-      const url = commandLine.pop();
-      if (url) handleUrl(url);
     }
   });
 }
 
-// URL handler function
-function handleUrl(url) {
-  const urlObj = new URL(url);
-  const hash = urlObj.hash.substring(1); 
-  const params = new URLSearchParams(hash);
-  win.webContents.send('auth-callback', Object.fromEntries(params));
-}
-
-// Handle URLs on macOS
-app.on('open-url', (event, url) => {
-  event.preventDefault();
-  handleUrl(url);
-});
-
-app.whenReady().then(() => {
-  createWindow();
-
-  // handle URLs passed on app launch
-  const args = process.argv;
-  if (args.length > 1) {
-    const url = args[args.length - 1];
-    if (url.startsWith('spotify-desktop-controller://')) {
-      handleUrl(url);
-    }
-  }
-});
+app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
@@ -100,3 +62,16 @@ ipcMain.on('close-app', () => {
     win.close();
   }
 });
+
+// Spotify login (Authorization Code + PKCE, see spotify_auth.js). The
+// verifier and the token exchange stay in the main process.
+ipcMain.handle('spotify-login', () => spotifyAuth.login({
+  clientId: process.env.CLIENT_ID,
+  port: REDIRECT_PORT,
+  openExternal: (url) => shell.openExternal(url)
+}));
+
+ipcMain.handle('spotify-refresh', (event, refreshToken) => spotifyAuth.refresh({
+  clientId: process.env.CLIENT_ID,
+  refreshToken
+}));
